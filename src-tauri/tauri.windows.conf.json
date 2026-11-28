@@ -43,8 +43,8 @@
       "resources/LICENSE",
       "resources/models/sentence-transformer-mini.gguf",
       "resources/help/Jan.chm",
-      "resources/bin/jan-llama-worker.exe",
-      "resources/bin/*.dll"
+      "resources/bin/**/jan-llama-worker.exe",
+      "resources/bin/**/*.dll"
     ],
     "externalBin": [
       "resources/bin/bun",

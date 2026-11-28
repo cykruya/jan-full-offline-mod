@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
-use tauri_plugin_hardware::vendor::nvidia::{nvidia_driver, CudaVersion, NvidiaDriver};
+use tauri_plugin_hardware::vendor::nvidia::{get_nvidia_gpus, nvidia_driver, CudaVersion, NvidiaDriver};
 
 use super::driver;
 use super::worker::{self, WorkerHandle};
@@ -57,6 +57,10 @@ fn generate_worker_key() -> String {
 /// scanning its own directory), then beside the app executable for a
 /// `cargo run` build.
 ///
+/// A bundle with two CUDA engines keeps the CUDA 12 one, worker and modules, in
+/// `resources/bin/cuda12`; that worker is the one resolved when the NVIDIA
+/// driver or a GPU of the machine cannot run CUDA 13.
+///
 /// A miss names every path that was tried. The file is shipped in the bundle,
 /// so its absence always means the install is damaged rather than that the user
 /// has something to configure, and which directory came up empty is the only
@@ -78,7 +82,9 @@ pub(crate) fn resolve_worker_exe<R: tauri::Runtime>(
     let mut tried: Vec<PathBuf> = Vec::new();
 
     if let Ok(dir) = app_handle.path().resource_dir() {
-        let bundled = dir.join("resources/bin").join(worker::worker_file_name());
+        let bin = dir.join("resources/bin");
+        let cuda12 = bin.join("cuda12").join(worker::worker_file_name());
+        let bundled = if cuda12.is_file() && driver::needs_cuda12(nvidia_driver().as_ref(), &get_nvidia_gpus()) { cuda12 } else { bin.join(worker::worker_file_name()) };
         if bundled.is_file() {
             return Ok(bundled);
         }

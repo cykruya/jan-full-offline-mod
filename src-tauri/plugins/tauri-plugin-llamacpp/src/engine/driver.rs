@@ -8,6 +8,7 @@
 //! versions are logged at start and named in the error when it happens (#9185).
 
 use tauri_plugin_hardware::vendor::nvidia::{CudaVersion, NvidiaDriver};
+use tauri_plugin_hardware::GpuInfo;
 
 /// The oldest NVIDIA driver release branch that runs a given toolkit's PTX.
 /// Only the pairs that have been confirmed are listed; for any other toolkit
@@ -22,6 +23,15 @@ fn minimum_branch(toolkit: CudaVersion) -> Option<u32> {
 /// The driver is older than the engine's toolkit, so PTX-only GPUs will not run.
 pub fn driver_older_than_engine(driver: &NvidiaDriver, toolkit: Option<CudaVersion>) -> bool {
     matches!((driver.cuda, toolkit), (Some(supported), Some(built)) if supported < built)
+}
+
+/// Whether a bundle that ships a CUDA 12 engine beside the CUDA 13 one should
+/// run it: the CUDA 13 runtime does not start on a driver that stops at CUDA 12,
+/// and the toolkit has no code for a GPU older than Turing (compute capability
+/// 7.5).
+pub fn needs_cuda12(driver: Option<&NvidiaDriver>, gpus: &[GpuInfo]) -> bool {
+    let old_driver = driver.and_then(|d| d.cuda).is_some_and(|v| v.major < 13);
+    old_driver || gpus.iter().filter_map(|g| g.nvidia_info.as_ref()).any(|n| n.compute_capability.parse::<f32>().is_ok_and(|c| c < 7.5))
 }
 
 /// One line for `app.log` at engine start, so a later failure can be read
@@ -111,6 +121,12 @@ pub fn fault_payload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri_plugin_hardware::{vendor::nvidia::NvidiaInfo, Vendor};
+
+    fn gpu(compute_capability: &str) -> GpuInfo {
+        let nvidia_info = Some(NvidiaInfo { index: 0, compute_capability: compute_capability.into() });
+        GpuInfo { name: String::new(), total_memory: 0, vendor: Vendor::NVIDIA, uuid: String::new(), driver_version: String::new(), nvidia_info, vulkan_info: None }
+    }
 
     fn driver(version: &str, cuda: Option<(u32, u32)>) -> NvidiaDriver {
         NvidiaDriver {
@@ -138,6 +154,18 @@ mod tests {
             &driver("600.1", Some((13, 3))),
             CUDA_13_2
         ));
+    }
+
+    // CUDA 13 is the engine wherever it runs, a machine with no NVIDIA driver
+    // included; CUDA 12 takes the drivers and GPUs it leaves out.
+    #[test]
+    fn the_cuda12_engine_runs_where_cuda13_cannot() {
+        let current = driver("595.97", Some((13, 2)));
+        assert!(!needs_cuda12(Some(&current), &[gpu("7.5"), gpu("12.0")]));
+        assert!(needs_cuda12(Some(&current), &[gpu("8.9"), gpu("6.1")]));
+        assert!(needs_cuda12(Some(&driver("552.22", Some((12, 4)))), &[gpu("8.6")]));
+        assert!(!needs_cuda12(Some(&driver("595.97", None)), &[gpu("8.6")]));
+        assert!(!needs_cuda12(None, &[]));
     }
 
     // With either side unknown there is nothing to compare, and guessing would
