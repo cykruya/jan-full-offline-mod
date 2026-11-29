@@ -55,7 +55,23 @@
     "apiKey": "{{provider}} API Key",
     "apiKeyRequired": "必须填写此项。{{provider}} 要求提供 API key 以返回结果。",
     "apiKeyYandex": "必须填写此项。请按 folder-id:api-key 的格式填写目录 ID 和 API key。",
-    "apiKeyPlaceholder": "键入您的 {{provider}} API key"
+    "apiKeyPlaceholder": "键入您的 {{provider}} API key",
+    "apiKeyCustom": "选填。即网站地址、请求头和请求体中 {key} 所代表的内容。",
+    "custom": "自定义",
+    "customAddressDesc": "必须填写此项。搜索请求的完整 URL，其中 {query}、{count} 和 {key} 分别代表搜索词、结果数量和 API key。搜索请求不会发往其他地址。",
+    "headers": "请求头",
+    "headersDesc": "每行一条，格式为 Name: value。可使用 {query}、{count} 和 {key}。",
+    "body": "请求体",
+    "bodyDesc": "随 POST 请求发送的 JSON，可使用 {query}、{count} 和 {key}。留空则发送 GET 请求。",
+    "response": "响应",
+    "responseDesc": "结果在 JSON 响应中的位置，每项均为以点分隔的路径，例如 web.results。结果列表从响应顶层查找，其余字段从单条结果查找。若响应本身就是列表，结果列表留空。",
+    "path": {
+      "results": "结果列表",
+      "title": "标题",
+      "url": "链接",
+      "snippet": "摘要",
+      "date": "日期"
+    }
   },
   "others": {
     "spellCheck": "拼写检查",

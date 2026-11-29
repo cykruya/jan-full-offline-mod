@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
     searchProvider: 'searxng',
     apiKeys: {} as Record<string, string>,
     endpoints: {} as Record<string, string>,
-  },
+  } as { searchProvider: string; apiKeys: Record<string, string>; endpoints: Record<string, string>; custom?: Record<string, string> },
   mcp: {
     settings: { maxToolOutputChars: 40000 } as { maxToolOutputChars?: number },
   },
@@ -34,6 +34,7 @@ const page = (content: string, truncated = false) => ({
   content,
   truncated,
 })
+const custom = { headers: 'X-Token: {key}', body: '', results: 'web.results', title: 'title', url: 'url', snippet: 'description', date: '' }
 const fetchText = async (maxOutputChars?: number) => {
   const out = await executeWebTool(
     'web_fetch',
@@ -56,6 +57,7 @@ describe('the web tools go where the Web Search settings point', () => {
       searchProvider: 'exa',
       apiKeys: { exa: 'exa-key', tavily: 'tavily-key' },
       endpoints: { exa: 'https://api.exa.ai', searxng: 'http://localhost:8080' },
+      custom,
     }
     h.webSearch.mockResolvedValue([
       { title: 'Rust', url: 'https://rust-lang.org/', snippet: 'A language', published_at: '2026-01-01' },
@@ -63,7 +65,7 @@ describe('the web tools go where the Web Search settings point', () => {
 
     const out = await executeWebTool('web_search', { query: 'rust', count: 3 })
 
-    expect(h.webSearch).toHaveBeenCalledWith('rust', 3, 'exa-key', 'exa', 'https://api.exa.ai')
+    expect(h.webSearch).toHaveBeenCalledWith('rust', 3, 'exa-key', 'exa', 'https://api.exa.ai', undefined)
     expect(out.content).toEqual({
       kind: 'web',
       query: 'rust',
@@ -83,7 +85,19 @@ describe('the web tools go where the Web Search settings point', () => {
 
     await fetchText()
 
-    expect(h.webFetch).toHaveBeenCalledWith('https://github.com/trending', undefined, 'exa', 'https://mcp.exa.ai')
+    expect(h.webFetch).toHaveBeenCalledWith('https://github.com/trending', undefined, 'exa', 'https://mcp.exa.ai', undefined)
+  })
+
+  it('sends the custom format with its description, key or no key', async () => {
+    h.config = { searchProvider: 'custom', apiKeys: {}, endpoints: { custom: 'https://search.example/api?q={query}' }, custom }
+    h.webSearch.mockResolvedValue([])
+    h.webFetch.mockResolvedValue(page('body'))
+
+    await executeWebTool('web_search', { query: 'rust' })
+    await fetchText()
+
+    expect(h.webSearch).toHaveBeenCalledWith('rust', undefined, undefined, 'custom', 'https://search.example/api?q={query}', custom)
+    expect(h.webFetch).toHaveBeenCalledWith('https://github.com/trending', undefined, 'custom', 'https://search.example/api?q={query}', custom)
   })
 
   it('refuses a keyed format that has no key, before any request', async () => {
@@ -100,7 +114,7 @@ describe('the web tools go where the Web Search settings point', () => {
 
     const out = await executeWebTool('web_search', { query: 'rust' })
 
-    expect(h.webSearch).toHaveBeenCalledWith('rust', undefined, undefined, 'searxng', undefined)
+    expect(h.webSearch).toHaveBeenCalledWith('rust', undefined, undefined, 'searxng', undefined, undefined)
     expect(out.error).toBe('Web search has no address or API format.')
   })
 })

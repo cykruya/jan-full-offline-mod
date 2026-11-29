@@ -3,11 +3,12 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { localStorageKey } from '@/constants/localStorage'
 import { backendStorage } from '@/lib/backendStorage'
 import { getServiceHub } from '@/hooks/useServiceHub'
+import type { CustomFormat } from '@janhq/tauri-plugin-websearch-api'
 
 /**
- * An API format the websearch plugin speaks. Each entry doubles as the preset
- * of the service it is named after: applying it fills in `presetUrl` as the
- * address.
+ * An API format the websearch plugin speaks. Each entry but the custom one
+ * doubles as the preset of the service it is named after: applying it fills in
+ * `presetUrl` as the address.
  */
 export type WebSearchProviderMeta = {
   id: string
@@ -16,8 +17,12 @@ export type WebSearchProviderMeta = {
   backend: string
   /** Keyring record of the API key; empty when the format takes no key. */
   secretKey: string
+  /** Empty when the entry is no preset. */
   presetUrl: string
 }
+
+/** The format its user describes in the settings, key optional. */
+export const CUSTOM_SEARCH_PROVIDER = 'custom'
 
 export const WEB_SEARCH_PROVIDERS: WebSearchProviderMeta[] = [
   { id: 'exa-mcp', label: 'Exa MCP', backend: 'exa', secretKey: '', presetUrl: 'https://mcp.exa.ai' },
@@ -30,6 +35,7 @@ export const WEB_SEARCH_PROVIDERS: WebSearchProviderMeta[] = [
   { id: 'duckduckgo', label: 'DuckDuckGo', backend: 'duckduckgo', secretKey: '', presetUrl: 'https://html.duckduckgo.com' },
   { id: 'bing', label: 'Bing', backend: 'bing', secretKey: '', presetUrl: 'https://www.bing.com' },
   { id: 'yandex', label: 'Yandex', backend: 'yandex', secretKey: 'yandex-api-key', presetUrl: 'https://searchapi.api.cloud.yandex.net' },
+  { id: CUSTOM_SEARCH_PROVIDER, label: 'Custom', backend: 'custom', secretKey: 'custom-api-key', presetUrl: '' },
 ]
 
 export const DEFAULT_SEARCH_PROVIDER = 'exa'
@@ -42,10 +48,12 @@ type WebSearchConfigState = {
   searchProvider: string
   apiKeys: Record<string, string>
   endpoints: Record<string, string>
+  custom: CustomFormat
   setWebSearchEnabled: (value: boolean) => void
   setSearchProvider: (value: string) => void
   setApiKey: (providerId: string, value: string) => void
   setEndpoint: (providerId: string, value: string) => void
+  setCustom: (value: Partial<CustomFormat>) => void
 }
 
 export const useWebSearchConfig = create<WebSearchConfigState>()(
@@ -55,6 +63,7 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
       searchProvider: DEFAULT_SEARCH_PROVIDER,
       apiKeys: {},
       endpoints: {},
+      custom: { headers: '', body: '', results: 'results', title: 'title', url: 'url', snippet: 'snippet', date: '' },
       setWebSearchEnabled: (webSearchEnabled) => set({ webSearchEnabled }),
       setSearchProvider: (searchProvider) => set({ searchProvider }),
       setApiKey: (providerId, value) => {
@@ -72,6 +81,7 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
       // Addresses are not secrets; they persist in settings.json.
       setEndpoint: (providerId, value) =>
         set({ endpoints: { ...get().endpoints, [providerId]: value } }),
+      setCustom: (value) => set({ custom: { ...get().custom, ...value } }),
     }),
     {
       name: localStorageKey.settingWebSearch,
@@ -82,6 +92,7 @@ export const useWebSearchConfig = create<WebSearchConfigState>()(
         webSearchEnabled: state.webSearchEnabled,
         searchProvider: state.searchProvider,
         endpoints: state.endpoints,
+        custom: state.custom,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return

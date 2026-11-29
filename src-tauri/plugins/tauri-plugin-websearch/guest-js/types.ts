@@ -11,3 +11,14 @@ export interface FetchedPage {
   content: string
   truncated: boolean
 }
+
+/** A JSON search API described by its user; `CustomFormat` in provider.rs. */
+export interface CustomFormat {
+  headers: string
+  body: string
+  results: string
+  title: string
+  url: string
+  snippet: string
+  date: string
+}

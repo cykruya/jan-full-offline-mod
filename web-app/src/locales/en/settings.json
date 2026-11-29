@@ -205,7 +205,23 @@
     "apiKey": "{{provider}} API Key",
     "apiKeyRequired": "Required. {{provider}} needs an API key to return results.",
     "apiKeyYandex": "Required. Enter the folder ID and the API key as folder-id:api-key.",
-    "apiKeyPlaceholder": "Enter your {{provider}} API key"
+    "apiKeyPlaceholder": "Enter your {{provider}} API key",
+    "apiKeyCustom": "Optional. What {key} stands for in the address, the headers and the body.",
+    "custom": "Custom",
+    "customAddressDesc": "Required. The full URL of the search request, in which {query}, {count} and {key} stand for the search words, the number of results and the API key. Searches are sent nowhere else.",
+    "headers": "Request Headers",
+    "headersDesc": "One per line, as Name: value. {query}, {count} and {key} can be used.",
+    "body": "Request Body",
+    "bodyDesc": "JSON sent with a POST request; {query}, {count} and {key} can be used. Leave it empty to send a GET request.",
+    "response": "Response",
+    "responseDesc": "Where the results are in the JSON response, each as a dot-separated path such as web.results. The list is found from the top of the response, the other fields from one result. Leave the list empty when the response is the list itself.",
+    "path": {
+      "results": "Results list",
+      "title": "Title",
+      "url": "URL",
+      "snippet": "Snippet",
+      "date": "Date"
+    }
   },
   "cowork": {
     "title": "Agent",

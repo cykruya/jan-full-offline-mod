@@ -1391,6 +1391,112 @@ fn normalize_yandex_search(xml: &str) -> Result<Vec<SearchResult>, String> {
         .collect())
 }
 
+/// A JSON search API described by the user. The address, `headers` and `body`
+/// are templates in which `{query}`, `{count}` and `{key}` stand for the search
+/// words, the number of results and the API key. The other fields are paths
+/// into the JSON response (see [`json_at`]).
+#[derive(Debug, Clone, Deserialize)]
+pub struct CustomFormat {
+    /// One `Name: value` per line.
+    pub headers: String,
+    /// JSON sent with POST; when empty the request is a GET.
+    pub body: String,
+    /// The list of results, from the top of the response.
+    pub results: String,
+    /// The title, address, summary and date of a result, from that result.
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+    pub date: String,
+}
+
+/// Custom backend: sends the request a [`CustomFormat`] describes to the
+/// address, which is the whole request URL, and reads the results where the
+/// format says they are. `fetch` is a plain GET.
+pub struct CustomProvider {
+    url: String,
+    api_key: String,
+    format: CustomFormat,
+    client: reqwest::Client,
+}
+
+impl CustomProvider {
+    pub fn new(format: CustomFormat, api_key: Option<String>, endpoint: Option<String>) -> Result<Self, String> {
+        let url = endpoint.map(|e| e.trim().to_string()).filter(|e| e.starts_with("http://") || e.starts_with("https://")).ok_or("Custom needs an http(s) request URL as its address")?;
+        Ok(Self { url, api_key: normalize_key(api_key).unwrap_or_default(), format, client: build_http_client("Custom")? })
+    }
+
+    /// `template` with its placeholders replaced; `encode` makes a value fit
+    /// the place the template is sent in. `{query}` is replaced last, so that
+    /// nothing in the search words is taken for a placeholder.
+    fn fill(&self, template: &str, query: &str, count: u32, encode: fn(&str) -> String) -> String {
+        template.replace("{count}", &count.to_string()).replace("{key}", &encode(&self.api_key)).replace("{query}", &encode(query))
+    }
+
+    /// The search request: a POST of the body when the format has one, a GET
+    /// otherwise.
+    fn request(&self, query: &str, count: u32) -> Result<reqwest::RequestBuilder, String> {
+        let url = self.fill(&self.url, query, count, percent_encode);
+        let body = Some(self.fill(&self.format.body, query, count, json_escape)).filter(|body| !body.trim().is_empty());
+        let mut request = if body.is_some() { self.client.post(url) } else { self.client.get(url) };
+        for (name, value) in self.fill(&self.format.headers, query, count, str::to_string).lines().filter_map(|line| line.split_once(':')) {
+            request = request.header(name.trim(), value.trim());
+        }
+        // After the headers: `json` leaves a Content-Type they set alone.
+        match body {
+            Some(body) => Ok(request.json(&serde_json::from_str::<Value>(&body).map_err(|e| format!("Custom: the request body is not JSON: {e}"))?)),
+            None => Ok(request),
+        }
+    }
+}
+
+#[async_trait]
+impl SearchProvider for CustomProvider {
+    async fn search(&self, query: &str, count: u32) -> Result<Vec<SearchResult>, String> {
+        let text = send_for_text(self.request(query, count)?, "Custom").await?;
+        let parsed: Value = serde_json::from_str(&text).map_err(|e| format!("Custom: invalid JSON response: {e}"))?;
+        normalize_custom_search(&parsed, &self.format, count)
+    }
+
+    async fn fetch(&self, url: &str) -> Result<FetchedPage, String> {
+        fetch_url_direct(url, "Custom").await
+    }
+}
+
+/// `text` as one value of a URL path or query: everything but the unreserved
+/// characters of RFC 3986 is percent-encoded.
+fn percent_encode(text: &str) -> String {
+    text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// `text` as the inside of a JSON string.
+fn json_escape(text: &str) -> String {
+    let quoted = Value::from(text).to_string();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+/// The value at `path`, a dot-separated list of object keys and list
+/// positions such as `web.results` or `data.0.items`. The empty path is
+/// `value` itself.
+fn json_at<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    value.pointer(&path.split('.').map(str::trim).filter(|key| !key.is_empty()).map(|key| format!("/{key}")).collect::<String>())
+}
+
+fn normalize_custom_search(body: &Value, format: &CustomFormat, count: u32) -> Result<Vec<SearchResult>, String> {
+    let items = json_at(body, &format.results).and_then(Value::as_array).ok_or_else(|| format!("Custom: the response has no list at '{}'", format.results))?;
+    let text = |item: &Value, path: &str| json_at(item, path).and_then(Value::as_str).unwrap_or_default().to_string();
+    Ok(items
+        .iter()
+        .take(count as usize)
+        .map(|item| SearchResult {
+            title: text(item, &format.title),
+            url: text(item, &format.url),
+            snippet: clip_chars(&text(item, &format.snippet), 500),
+            published_at: Some(text(item, &format.date)).filter(|date| !date.is_empty()),
+        })
+        .collect())
+}
+
 /// Fetch a URL directly and return its bounded body, titled from its `<title>`.
 /// Used by backends that have no content-extraction endpoint on the active
 /// transport, so `web_fetch` still answers instead of erroring.
@@ -2406,6 +2512,71 @@ mod tests {
         assert_eq!((p.folder_id.as_str(), p.api_key.as_str()), ("b1gfolder", "AQVNkey"));
         let err = YandexProvider::new(Some("AQVNkey".into()), address()).err().unwrap();
         assert!(err.contains("<folder ID>:<API key>"), "{err}");
+    }
+
+    fn custom_format(headers: &str, body: &str) -> CustomFormat {
+        CustomFormat { headers: headers.into(), body: body.into(), results: "web.results".into(), title: "title".into(), url: "url".into(), snippet: "meta.summary".into(), date: "".into() }
+    }
+
+    #[test]
+    fn a_custom_address_is_the_request_url() {
+        let custom = |address: &str| CustomProvider::new(custom_format("", ""), None, Some(address.into()));
+        assert_eq!(custom(" https://search.example/api/?q={query} ").unwrap().url, "https://search.example/api/?q={query}");
+        assert_eq!(custom("https://search.example/api/").unwrap().url, "https://search.example/api/");
+        assert!(custom("search.example").err().unwrap().contains("http(s) request URL"));
+        assert!(CustomProvider::new(custom_format("", ""), None, None).is_err());
+    }
+
+    #[test]
+    fn custom_placeholders_are_encoded_for_where_they_go() {
+        let p = CustomProvider::new(custom_format("", ""), Some("k&y".into()), Some("https://search.example".into())).unwrap();
+        assert_eq!(p.fill("https://search.example/s?q={query}&n={count}&key={key}", "c++ \"搜索\"", 7, percent_encode), "https://search.example/s?q=c%2B%2B%20%22%E6%90%9C%E7%B4%A2%22&n=7&key=k%26y");
+        assert_eq!(p.fill(r#"{"q": "{query}", "num": {count}}"#, "say \"hi\"\n", 7, json_escape), r#"{"q": "say \"hi\"\n", "num": 7}"#);
+        assert_eq!(p.fill("Authorization: Bearer {key}", "q", 7, str::to_string), "Authorization: Bearer k&y");
+        // Search words that spell a placeholder stay search words.
+        assert_eq!(p.fill("q={query}", "{key}{count}", 7, str::to_string), "q={key}{count}");
+    }
+
+    #[test]
+    fn the_custom_request_is_a_get_or_a_post_of_the_body() {
+        let build = |headers: &str, body: &str, query: &str| CustomProvider::new(custom_format(headers, body), Some("secret".into()), Some("https://search.example/s?q={query}".into())).unwrap().request(query, 5).map(|request| request.build().unwrap());
+        let get = build("X-Token: {key}\nAccept: application/json", "", "rust lang").unwrap();
+        assert_eq!((get.method().as_str(), get.url().as_str()), ("GET", "https://search.example/s?q=rust%20lang"));
+        assert_eq!(get.headers()["x-token"], "secret");
+        assert_eq!(get.headers()["accept"], "application/json");
+        assert!(get.headers().get("content-type").is_none() && get.body().is_none());
+
+        let post = build("", r#"{"q": "{query}", "num": {count}}"#, "a \"b\"").unwrap();
+        assert_eq!(post.method().as_str(), "POST");
+        assert_eq!(post.headers()["content-type"], "application/json");
+        assert_eq!(serde_json::from_slice::<Value>(post.body().unwrap().as_bytes().unwrap()).unwrap(), json!({ "q": "a \"b\"", "num": 5 }));
+
+        let typed = build("Content-Type: application/vnd.api+json", "{}", "q").unwrap();
+        assert_eq!(typed.headers().get_all("content-type").iter().collect::<Vec<_>>(), ["application/vnd.api+json"]);
+        assert!(build("", "{query}", "q").err().unwrap().contains("not JSON"));
+    }
+
+    #[test]
+    fn normalize_custom_search_follows_the_paths() {
+        let body = json!({
+            "web": { "results": [
+                { "title": "Rust", "url": "https://rust-lang.org/", "meta": { "summary": "A language" }, "age": "2026-01-01" },
+                { "title": "Crates", "url": "https://crates.io/" },
+                { "title": "Docs", "url": "https://docs.rs/" }
+            ] }
+        });
+        let out = normalize_custom_search(&body, &custom_format("", ""), 2).unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0], SearchResult { title: "Rust".into(), url: "https://rust-lang.org/".into(), snippet: "A language".into(), published_at: None });
+        assert_eq!(out[1].snippet, "");
+        let dated = CustomFormat { date: "age".into(), ..custom_format("", "") };
+        assert_eq!(normalize_custom_search(&body, &dated, 1).unwrap()[0].published_at.as_deref(), Some("2026-01-01"));
+        // A response that is the list itself has the empty path.
+        let top = CustomFormat { results: "".into(), ..custom_format("", "") };
+        assert_eq!(normalize_custom_search(&body["web"]["results"], &top, 5).unwrap().len(), 3);
+        assert_eq!(json_at(&body, " web . results . 1 . title "), Some(&json!("Crates")));
+        let err = normalize_custom_search(&json!({ "error": "bad key" }), &custom_format("", ""), 5).err().unwrap();
+        assert!(err.contains("no list at 'web.results'"), "{err}");
     }
 
     #[test]
