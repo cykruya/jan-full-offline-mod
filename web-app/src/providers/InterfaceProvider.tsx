@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useInterfaceSettings } from '@/hooks/useInterfaceSettings'
 import { useTheme } from '@/hooks/useTheme'
-import { ACCENT_COLORS } from '@/hooks/useInterfaceSettings'
+import { ACCENT_COLORS, setColorProperty } from '@/hooks/useInterfaceSettings'
 
 /**
  * InterfaceProvider ensures interface settings are applied on every page load
@@ -25,8 +25,8 @@ export function InterfaceProvider() {
     const root = document.documentElement
     const sidebarColor = isDark ? color.sidebar.dark : color.sidebar.light
 
-    root.style.setProperty('--sidebar', sidebarColor)
-    root.style.setProperty('--primary', color.primary)
+    setColorProperty(root, '--sidebar', sidebarColor)
+    setColorProperty(root, '--primary', color.primary)
   }, [accentColor, isDark])
 
   return null

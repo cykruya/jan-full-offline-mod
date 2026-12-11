@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import {
   MESSAGE_ZOOM_LEVELS,
   sanitizeMessageZoom,
+  setColorProperty,
   useInterfaceSettings,
 } from '../useInterfaceSettings'
 
@@ -160,6 +161,12 @@ describe('useInterfaceSettings', () => {
         '16px'
       )
     })
+  })
+
+  it('sets a colour with the channels Chromium 96 mixes it from', () => {
+    const root = document.createElement('div')
+    setColorProperty(root, '--primary', '#F0614B')
+    expect([root.style.getPropertyValue('--primary'), ...['r', 'g', 'b', 'a'].map((c) => root.style.getPropertyValue(`--primary-${c}`))]).toEqual(['#F0614B', '240', '97', '75', '1'])
   })
 
   describe('message zoom', () => {

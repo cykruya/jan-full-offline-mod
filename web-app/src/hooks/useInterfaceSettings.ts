@@ -94,6 +94,16 @@ export const ACCENT_COLORS = [
 export type AccentColorValue = (typeof ACCENT_COLORS)[number]['value']
 const DEFAULT_ACCENT_COLOR: AccentColorValue = 'gray'
 
+/**
+ * Sets a `#rrggbb` colour variable, and the channels chromium96.ts gives it
+ * for Chromium 96, where color-mix() is computed from them.
+ */
+export const setColorProperty = (root: HTMLElement, name: string, color: string) => {
+  root.style.setProperty(name, color)
+  color.slice(1).match(/../g)!.forEach((pair, i) => root.style.setProperty(`${name}-${'rgb'[i]}`, String(parseInt(pair, 16))))
+  root.style.setProperty(`${name}-a`, '1')
+}
+
 const applyAccentColorToDOM = (colorValue: string, isDark: boolean) => {
   const color = ACCENT_COLORS.find((c) => c.value === colorValue)
   if (!color) return
@@ -101,8 +111,8 @@ const applyAccentColorToDOM = (colorValue: string, isDark: boolean) => {
   const root = document.documentElement
   const sidebarColor = isDark ? color.sidebar.dark : color.sidebar.light
 
-  root.style.setProperty('--sidebar', sidebarColor)
-  root.style.setProperty('--primary', color.primary)
+  setColorProperty(root, '--sidebar', sidebarColor)
+  setColorProperty(root, '--primary', color.primary)
 }
 
 export const MESSAGE_ZOOM_LEVELS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]

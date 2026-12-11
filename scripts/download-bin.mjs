@@ -22,6 +22,14 @@ const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file
 const VCREDIST_URL = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 const VCREDIST_PATH = 'src-tauri/resources/vc_redist.x64.exe'
 
+// The WebView2 runtime the Windows installer installs on a machine that has
+// none: Microsoft's standalone installer of 96, the version the front end is
+// built for (web-app/chromium96.ts). Microsoft no longer serves it, so it is
+// kept as a release asset of this repository, checked against its hash.
+const WEBVIEW2_URL = 'https://github.com/cykruya/jan-full-offline-mod/releases/download/webview2-96.0.1054.62/MicrosoftEdgeWebView2RuntimeInstaller_X64_96.0.1054.62.exe'
+const WEBVIEW2_SHA256 = '5abb7415fc870bc1d9c08b4d08bc1416889dfd798721bed7b5201ceff0276485'
+const WEBVIEW2_PATH = 'src-tauri/resources/MicrosoftEdgeWebView2RuntimeInstaller.exe'
+
 function download(url, dest) {
   return new Promise((resolve, reject) => {
     console.log(`Downloading ${url} to ${dest}`)
@@ -432,6 +440,10 @@ async function main() {
 
   // ----- Visual C++ runtime (required on Windows: the installer packs it) -----
   if (platform === 'win32' && !fs.existsSync(VCREDIST_PATH)) await download(VCREDIST_URL, VCREDIST_PATH)
+  if (platform === 'win32' && (!fs.existsSync(WEBVIEW2_PATH) || sha256(WEBVIEW2_PATH) !== WEBVIEW2_SHA256)) {
+    await download(WEBVIEW2_URL, WEBVIEW2_PATH)
+    if (sha256(WEBVIEW2_PATH) !== WEBVIEW2_SHA256) throw new Error(`${WEBVIEW2_PATH} does not match its pinned hash`)
+  }
 
   console.log('Downloads completed.')
 }

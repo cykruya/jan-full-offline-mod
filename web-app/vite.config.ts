@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import legacy from '@vitejs/plugin-legacy'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 import { TanStackRouterVite } from '@tanstack/router-plugin/vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import packageJson from './package.json'
+import chromium96 from './chromium96'
 const host = process.env.TAURI_DEV_HOST
 
 // https://vite.dev/config/
@@ -21,6 +23,10 @@ export default defineConfig(() => {
       nodePolyfills({
         include: ['path'],
       }),
+      // Chromium 96 is the WebView2 runtime the Windows installer ships: the
+      // JavaScript gets the APIs it lacks, the CSS is rewritten for it.
+      legacy({ modernTargets: 'chrome >= 96', modernPolyfills: true, renderLegacyChunks: false }),
+      chromium96(),
     ],
     resolve: {
       alias: {

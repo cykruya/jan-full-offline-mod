@@ -55,8 +55,7 @@
         "installerHooks": "tauri.bundle.windows.hooks.nsh"
       },
       "webviewInstallMode": {
-        "silent": true,
-        "type": "offlineInstaller"
+        "type": "skip"
       }
     }
   }
