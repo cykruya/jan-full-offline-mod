@@ -23,10 +23,9 @@ const VCREDIST_URL = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
 const VCREDIST_PATH = 'src-tauri/resources/vc_redist.x64.exe'
 
 // The WebView2 runtime the Windows installer installs on a machine that has
-// none: Microsoft's standalone installer of 96, the version the front end is
-// built for (web-app/chromium96.ts). Microsoft no longer serves it, so it is
-// kept as a release asset of this repository, checked against its hash.
-const WEBVIEW2_URL = 'https://github.com/cykruya/jan-full-offline-mod/releases/download/webview2-96.0.1054.62/MicrosoftEdgeWebView2RuntimeInstaller_X64_96.0.1054.62.exe'
+// none: Microsoft's standalone installer of 96.0.1054.62, the version the front
+// end is built for (web-app/chromium96.ts), checked against its hash.
+const WEBVIEW2_URL = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/3717aef3-49b0-4c74-bf9c-8beee165346a/MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
 const WEBVIEW2_SHA256 = '5abb7415fc870bc1d9c08b4d08bc1416889dfd798721bed7b5201ceff0276485'
 const WEBVIEW2_PATH = 'src-tauri/resources/MicrosoftEdgeWebView2RuntimeInstaller.exe'
 
