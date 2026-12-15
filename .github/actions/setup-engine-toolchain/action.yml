@@ -19,6 +19,12 @@ inputs:
       upload budget for a Vulkan plus CPU-variant build.
     required: false
     default: '25G'
+  msvc-toolset:
+    description: >
+      MSVC toolset version the developer environment selects, e.g. 14.29 for
+      Visual Studio 2019's. Empty means the newest one installed.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -294,6 +300,8 @@ runs:
     - name: Enter the MSVC developer environment for nvcc
       if: runner.os == 'Windows' && contains(inputs.variant, 'cuda')
       uses: ilammy/msvc-dev-cmd@v1.13.0
+      with:
+        toolset: ${{ inputs.msvc-toolset }}
 
     # Inside a VS developer environment rustc takes link.exe from PATH, and make
     # runs its recipes through Git's sh.exe, whose MSYS runtime prepends its own

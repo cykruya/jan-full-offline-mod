@@ -67,10 +67,14 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Visual Studio 2019's toolset (14.29), here and for the app below: what
+      # a newer one compiles needs a newer Visual C++ runtime than many
+      # machines have (since 14.40 it crashes in an older msvcp140.dll).
       - name: Set up the llama.cpp engine toolchain
         uses: ./.github/actions/setup-engine-toolchain
         with:
           variant: ${{ matrix.cuda }}-vulkan
+          msvc-toolset: '14.29'
 
       # Long paths are switched on in git because the checkout sits deep enough
       # for llama.cpp's longest source paths to cross the 260-character limit.
@@ -110,6 +114,15 @@ jobs:
         with:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
+
+      # The engine's toolset for the app too. Its linker is pinned by path, as
+      # in setup-engine-toolchain: the bash steps put GNU link ahead of it.
+      - uses: ilammy/msvc-dev-cmd@v1.13.0
+        with:
+          toolset: '14.29'
+      - name: Pin cargo's linker to MSVC link.exe
+        shell: pwsh
+        run: Add-Content $env:GITHUB_ENV "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$(Join-Path $env:VCToolsInstallDir 'bin\Hostx64\x64\link.exe')"
 
       - name: Config Yarn
         run: |
