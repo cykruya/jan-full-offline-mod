@@ -2,10 +2,13 @@
 ; and the WebView2 runtime its window renders with, from the copies
 ; `yarn download:bin` puts in resources. Nothing is downloaded at install time.
 !define VCREDIST "${__FILEDIR__}\resources\vc_redist.x64.exe"
+!getdllversion "${VCREDIST}" VCREDIST_
 !define WEBVIEW2 "${__FILEDIR__}\resources\MicrosoftEdgeWebView2RuntimeInstaller.exe"
 
 !macro NSIS_HOOK_PREINSTALL
-  ; Visual Studio 2015-2022 runtime, 14.0 or later.
+  ; The Visual C++ runtime the installer carries, unless one as new is
+  ; installed. An older one is not enough: since 14.40 what the toolset
+  ; compiles crashes in an older msvcp140.dll.
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Version"
   ${If} $0 == ""
     ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Version"
@@ -14,8 +17,16 @@
     ReadRegStr $0 HKLM "SOFTWARE\Classes\Installer\Dependencies\Microsoft.VS.VC_RuntimeMinimumVSU_amd64,v14" "Version"
   ${EndIf}
 
+  ; The Runtimes key writes it as v14.27.29016.00.
+  StrCpy $1 $0 1
+  ${If} $1 == "v"
+    StrCpy $0 $0 "" 1
+  ${EndIf}
+  ${VersionCompare} "$0" "${VCREDIST_1}.${VCREDIST_2}.${VCREDIST_3}.${VCREDIST_4}" $1
+
   ${If} $0 == ""
-    DetailPrint "Installing Visual C++ Redistributable..."
+  ${OrIf} $1 == 2
+    DetailPrint "Installing Visual C++ Redistributable ${VCREDIST_1}.${VCREDIST_2}.${VCREDIST_3}..."
     File "/oname=$TEMP\vc_redist.x64.exe" "${VCREDIST}"
     ExecWait '"$TEMP\vc_redist.x64.exe" /quiet /norestart' $2
     Delete "$TEMP\vc_redist.x64.exe"
@@ -28,7 +39,7 @@
       vcredist_done:
     ${EndIf}
   ${Else}
-    DetailPrint "Visual C++ Redistributable already installed (version: $0)"
+    DetailPrint "Visual C++ Redistributable $0 already installed"
   ${EndIf}
 
   ; WebView2 96, unless any version is installed: the bundler's own WebView2
