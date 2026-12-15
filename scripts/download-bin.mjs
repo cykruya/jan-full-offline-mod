@@ -18,8 +18,11 @@ const EMBEDDER_PATH = 'src-tauri/resources/models/sentence-transformer-mini.gguf
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 
 // The Visual C++ runtime the app and the engine link against. The Windows
-// installer carries it and installs it on a machine that has none.
-const VCREDIST_URL = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
+// installer carries it and installs it on a machine with an older one. 14.29,
+// the Visual Studio 2019 toolset they are built with (offline-windows-installer.yml),
+// checked against its hash.
+const VCREDIST_URL = 'https://download.visualstudio.microsoft.com/download/pr/ef80bc6c-38b5-4e02-a364-3039e30a5638/6AFAE68A783F11292149175844AED0E2CE3F247BC0250F6CB18C931295B3F399/VC_redist.x64.exe'
+const VCREDIST_SHA256 = '6afae68a783f11292149175844aed0e2ce3f247bc0250f6cb18c931295b3f399'
 const VCREDIST_PATH = 'src-tauri/resources/vc_redist.x64.exe'
 
 // The WebView2 runtime the Windows installer installs on a machine that has
@@ -438,7 +441,10 @@ async function main() {
   console.log('Embedding model ready.')
 
   // ----- Visual C++ runtime (required on Windows: the installer packs it) -----
-  if (platform === 'win32' && !fs.existsSync(VCREDIST_PATH)) await download(VCREDIST_URL, VCREDIST_PATH)
+  if (platform === 'win32' && (!fs.existsSync(VCREDIST_PATH) || sha256(VCREDIST_PATH) !== VCREDIST_SHA256)) {
+    await download(VCREDIST_URL, VCREDIST_PATH)
+    if (sha256(VCREDIST_PATH) !== VCREDIST_SHA256) throw new Error(`${VCREDIST_PATH} does not match its pinned hash`)
+  }
   if (platform === 'win32' && (!fs.existsSync(WEBVIEW2_PATH) || sha256(WEBVIEW2_PATH) !== WEBVIEW2_SHA256)) {
     await download(WEBVIEW2_URL, WEBVIEW2_PATH)
     if (sha256(WEBVIEW2_PATH) !== WEBVIEW2_SHA256) throw new Error(`${WEBVIEW2_PATH} does not match its pinned hash`)

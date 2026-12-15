@@ -7,8 +7,8 @@
 
 !macro NSIS_HOOK_PREINSTALL
   ; The Visual C++ runtime the installer carries, unless one as new is
-  ; installed. An older one is not enough: since 14.40 what the toolset
-  ; compiles crashes in an older msvcp140.dll.
+  ; installed. An older one is not enough: what a toolset compiles may need
+  ; its own runtime (since 14.40 it crashes in an older msvcp140.dll).
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Version"
   ${If} $0 == ""
     ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Version"
