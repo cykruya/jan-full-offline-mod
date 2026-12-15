@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Shallow-clones the pinned llama.cpp into the plugin's vendor directory.
 #
-# Not a submodule: we never modify this tree and pin an exact commit, so a
-# submodule only adds gitlink churn and a step every contributor has to
-# remember. `make clean` removes it.
+# Not a submodule: we pin an exact commit and change the tree only by the one
+# patch below, so a submodule only adds gitlink churn and a step every
+# contributor has to remember. `make clean` removes it.
 #
 # The commit is verified after cloning because a git tag is mutable -- upstream
 # could move the pinned tag and a --branch clone would silently hand us different
@@ -48,3 +48,14 @@ if [ "$got" != "$COMMIT" ]; then
   exit 1
 fi
 echo "engine source: llama.cpp $TAG at $got"
+
+# Visual Studio 2019's std::function::target casts away const for a function
+# type, which clang rejects; the function pointer type is what the jinja value
+# means. Idempotent, and it fails if the line moved. perl, as BSD sed has no
+# plain -i.
+VALUE_H="$SRC_DIR/common/jinja/value.h"
+perl -pi -e 's/target<func_hptr>\(\)/target<func_hptr *>()/g' "$VALUE_H"
+grep -q 'target<func_hptr \*>()' "$VALUE_H" || {
+  echo "error: $VALUE_H no longer calls target<func_hptr>(); update the patch in $0" >&2
+  exit 1
+}

@@ -8,8 +8,8 @@
 #                   exit 1 if not cacheable. Run it as `make engine-prebuilt-key`.
 #   restore         fetch + verify it, then export JAN_LLAMA_PREBUILT_DIR
 #                   (needs BUCKET + AWS env)
-#   save            pack this run's cmake outputs and upload them as $KEY
-#                   (needs BUCKET, KEY + AWS env)
+#   pack <dir>      put this run's cmake outputs into <dir> in that layout
+#   save            pack them and upload them as $KEY (needs BUCKET, KEY + AWS env)
 #
 # Run from the repo root, in the job env of `make build`.
 set -euo pipefail
@@ -117,8 +117,8 @@ restore)
     echo "::notice::engine-prebuilt: miss $k"
   fi ;;
 
-save)
-  [ -n "${BUCKET:-}" ] && [ -n "${KEY:-}" ] || exit 0
+pack|save)
+  [ "$1" = pack ] || { [ -n "${BUCKET:-}" ] && [ -n "${KEY:-}" ]; } || exit 0
   exe=
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) exe=.exe ;; esac
   # A non-empty staged worker proves both cmake stages built and linked in this run
@@ -126,7 +126,7 @@ save)
     echo "::warning::engine-prebuilt: engine not built this run; not saving"; exit 0; }
   marker=$(ls -t "${CARGO_TARGET_DIR:-$P/target}"/release/build/tauri-plugin-llamacpp-*/out/engine-build-root.txt | head -1)
   root=$(unixpath "$(nocr < "$marker" | tr -d '\n')") # relocated out of OUT_DIR on Windows
-  o=$(unixpath "$RUNNER_TEMP")/llama-prebuilt-pack
+  if [ "$1" = pack ]; then o=$(unixpath "${2:?usage: $0 pack <dir>}"); else o=$(unixpath "$RUNNER_TEMP")/llama-prebuilt-pack; fi
   rm -rf "$o" && mkdir -p "$o/lib" "$o/include" "$o/bin"
   # `-exec ... +` rather than `\;`, so a failed copy fails the save instead of being ignored
   for a in $(archives); do # Ninja Multi-Config puts the Windows ones under Release/
@@ -136,11 +136,12 @@ save)
   find "$root/ggml-prefix/lib" -maxdepth 1 ! -type d -exec cp -P -t "$o/lib/" {} +
   # Verbatim: the backend modules, plus ggml.dll and ggml-base.dll on Windows
   cp -P "$root/ggml-prefix/bin/"* "$o/bin/"
-  is_complete "$o" || { echo "::warning::engine-prebuilt: incomplete cmake outputs; not saving"; exit 0; }
+  is_complete "$o" || { rm -rf "$o"; echo "::warning::engine-prebuilt: incomplete cmake outputs; not saving"; exit 0; }
+  [ "$1" = pack ] && exit 0
   tar -czf - -C "$o" lib include bin | aws s3 cp --no-progress - "s3://$BUCKET/$KEY"
   echo "::notice::engine-prebuilt: saved $KEY" ;;
 
 *)
-  echo "usage: $0 key <features>|restore|save" >&2
+  echo "usage: $0 key <features>|restore|pack <dir>|save" >&2
   exit 2 ;;
 esac

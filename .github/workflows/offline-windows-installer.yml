@@ -76,13 +76,41 @@ jobs:
           variant: ${{ matrix.cuda }}-vulkan
           msvc-toolset: '14.29'
 
+      # llama.cpp's cmake outputs, CUDA kernels included, which are most of the
+      # build time: kept in the Actions cache under the key engine-prebuilt.sh
+      # derives from everything they are built from, so a build that changes
+      # none of it only compiles and links the worker.
+      - name: Key the prebuilt llama.cpp engine
+        id: prebuilt
+        shell: bash
+        run: |
+          key=$(make -s --no-print-directory engine-prebuilt-key)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "dir=$(cygpath -m "$RUNNER_TEMP/llama-prebuilt")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4.3.0
+        id: restore
+        with:
+          path: ${{ steps.prebuilt.outputs.dir }}
+          key: ${{ steps.prebuilt.outputs.key }}
+
       # Long paths are switched on in git because the checkout sits deep enough
       # for llama.cpp's longest source paths to cross the 260-character limit.
       - name: Build the engine
         shell: bash
         run: |
           git config --global core.longpaths true
+          if [ "${{ steps.restore.outputs.cache-hit }}" = true ]; then export JAN_LLAMA_PREBUILT_DIR="${{ steps.prebuilt.outputs.dir }}"; fi
           make build-engine
+
+      - name: Pack the prebuilt llama.cpp engine
+        if: steps.restore.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash src-tauri/build-utils/engine-prebuilt.sh pack "${{ steps.prebuilt.outputs.dir }}"
+      - uses: actions/cache/save@v4.3.0
+        if: steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.prebuilt.outputs.dir }}
+          key: ${{ steps.prebuilt.outputs.key }}
 
       - uses: actions/upload-artifact@v4.6.2
         with:
